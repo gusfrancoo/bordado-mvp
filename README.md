@@ -1,0 +1,51 @@
+# Conversor de bordado
+
+MVP web local para converter uma arte ou foto em PNG/JPEG em uma matriz de bordado. Confira a arte preparada, escolha a largura e o formato da matriz e veja os pontos do arquivo antes de baixar.
+
+## Rodar no Windows
+
+Na pasta do projeto, com o ambiente e o front preparados, execute:
+
+~~~powershell
+.\iniciar.ps1
+~~~
+
+Abra [http://127.0.0.1:8765](http://127.0.0.1:8765). Clique em **Usar imagem de teste**, deixe a largura em 6 cm, escolha **Formato da matriz** e selecione **Gerar matriz**. Pare o processo com Ctrl+C.
+
+O Ink/Stitch 3.3.0 instalado exporta `.pes` (padrão), `.pec`, `.dst`, `.exp`, `.jef`, `.sew`, `.vp3`, `.xxx`, `.u01`, `.tbf` e `.gcode`. Escolha a extensão que o modelo da máquina aceita. A prévia usa os pontos do formato selecionado. Quando a tela mostra **Cores de referência**, use a sequência exibida para preparar as linhas.
+
+## Preparar outro ambiente
+
+1. Use Python 3.11, Node.js compatível com a versão do Vite do projeto e npm.
+2. Baixe o ZIP Windows do [Ink/Stitch 3.3.0](https://github.com/inkstitch/inkstitch/releases/tag/v3.3.0) e extraia a pasta `inkstitch` para `.tools/`. O executável fica em `.tools/inkstitch/bin/inkstitch.exe`. Para usar outra instalação, configure `INKSTITCH_EXECUTABLE` com o caminho completo do binário.
+3. Prepare o backend e compile o front.
+
+~~~powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+npm.cmd --prefix web ci
+npm.cmd --prefix web run build
+.\iniciar.ps1
+~~~
+
+Para editar o front com recarga automática, mantenha o backend na porta 8765 e execute `npm.cmd --prefix web run dev` em outro terminal. A rota `/api` será encaminhada pelo Vite.
+
+## Converter sem a interface
+
+~~~powershell
+$env:PYTHONPATH = 'backend'
+.\.venv\Scripts\python.exe -m app.cli web/public/amostra.png --width-mm 60 --output amostra.pes
+~~~
+
+Para exportar outro formato no CLI, altere a extensão de `--output`, por exemplo, para `amostra.jef`.
+
+O CLI e a API usam a mesma função de conversão. Use `--colors 6 --ignore-background` no CLI para solicitar seis cores e ignorar tecido de cor uniforme na borda. A API recebe imagem e opções em `POST /api/arte` para mostrar o desenho preparado. `GET /api/formatos` lista as extensões. `POST /api/matrizes` recebe também a largura em milímetros e o campo opcional `matrix_format` (por exemplo, `jef`) e devolve `matrix_base64`, a extensão em `matrix_format`, as prévias, o tamanho, a contagem de pontos e a sequência de linhas. Cada conversão usa um diretório temporário e o serviço fica disponível apenas na própria máquina.
+
+Em **Quantidade de cores**, deixe o campo vazio para a escolha automática ou indique quantas cores deseja usar. A preparação preserva artes de paleta pequena e agrupa tons de fotos. A opção **Ignorar fundo da borda** usa a cor ao redor da imagem como referência e funciona melhor com tecido uniforme e contrastante. Compare **Original** e **Arte preparada** para conferir o que será bordado.
+
+O piloto aceita JPEG e PNG, com ou sem transparência. Arquivos de até 24 MB e 64 megapixels são reduzidos se necessário para o processamento. A largura configurável é de 1 a 20 cm e a altura calculada pode chegar a 20 cm. Regiões de uma cor são agrupadas e os vazados transparentes são preservados. Confira o tamanho com o bastidor antes de levar a matriz à máquina.
+
+## Documentação
+
+- [Convenções de implementação](AGENTS.md)
+- [Plano e validações](PLANO-MVP.md)

@@ -1,0 +1,52 @@
+from io import BytesIO
+from pathlib import Path
+import os
+import subprocess
+from tempfile import TemporaryDirectory
+from zipfile import BadZipFile, ZipFile
+
+
+MATRIX_FORMATS = ('pes', 'pec', 'dst', 'exp', 'jef', 'sew', 'vp3', 'xxx', 'u01', 'tbf', 'gcode')
+DEFAULT_MATRIX_FORMAT = MATRIX_FORMATS[0]
+
+
+class EngineError(RuntimeError):
+    pass
+
+
+def export_matrices(svg: bytes, matrix_formats: tuple[str, ...]) -> dict[str, bytes]:
+    default_engine = Path(__file__).resolve().parents[3] / '.tools' / 'inkstitch' / 'bin' / 'inkstitch.exe'
+    executable = Path(os.environ.get('INKSTITCH_EXECUTABLE') or default_engine).expanduser().resolve()
+    if not executable.is_file():
+        raise EngineError('O Ink/Stitch não foi encontrado. Confira a instalação no README.')
+
+    with TemporaryDirectory(prefix='bordado-') as temporary:
+        source = Path(temporary) / 'matriz.svg'
+        source.write_bytes(svg)
+        format_options = [f'--format-{matrix_format}=True' for matrix_format in matrix_formats]
+        try:
+            result = subprocess.run(
+                [str(executable), '--extension=zip', *format_options, str(source)],
+                cwd=temporary,
+                capture_output=True,
+                timeout=90,
+                check=True,
+                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise EngineError('A conversão excedeu o tempo limite.') from exc
+        except (OSError, subprocess.CalledProcessError) as exc:
+            raise EngineError('O Ink/Stitch falhou ao gerar a matriz.') from exc
+
+        try:
+            with ZipFile(BytesIO(result.stdout)) as archive:
+                matrices: dict[str, bytes] = {}
+                for matrix_format in matrix_formats:
+                    entries = [entry for entry in archive.infolist()
+                               if not entry.is_dir() and Path(entry.filename).suffix.lower() == f'.{matrix_format}']
+                    if len(entries) != 1 or not entries[0].file_size:
+                        raise EngineError(f'O Ink/Stitch não retornou uma matriz .{matrix_format}.')
+                    matrices[matrix_format] = archive.read(entries[0])
+                return matrices
+        except BadZipFile as exc:
+            raise EngineError('O Ink/Stitch retornou um arquivo inválido.') from exc
