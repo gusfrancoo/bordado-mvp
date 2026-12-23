@@ -179,6 +179,9 @@ export function ConverterPage() {
                 {pending === 'matrix' ? 'Gerando…' : 'Gerar matriz'}
               </button>
             </div>
+            {pending === 'matrix' && (
+              <p className="hint" role="status">Aguardando o cálculo dos pontos. Fotos com muitas regiões podem demorar mais.</p>
+            )}
             {error && <p className="error" role="alert">{error}</p>}
           </div>
         </form>

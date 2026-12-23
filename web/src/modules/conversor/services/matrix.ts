@@ -14,6 +14,8 @@ export type MatrixResult = ArtworkResult & {
   colors_from_file: boolean
 }
 
+const REQUEST_TIMEOUT_MS = 120_000
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
@@ -52,10 +54,13 @@ async function postImage(route: string, image: File, ignoreBackground: boolean,
     body.set('matrix_format', matrix.format)
   }
 
-  const response = await fetch(route, { method: 'POST', body }).catch(() => {
+  const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  const response = await fetch(route, { method: 'POST', body, signal }).catch(() => {
+    if (signal.aborted) throw new Error('O conversor demorou mais de 2 minutos para responder.')
     throw new Error('Não foi possível conectar ao conversor local.')
   })
   const payload: unknown = await response.json().catch(() => null)
+  if (signal.aborted) throw new Error('O conversor demorou mais de 2 minutos para responder.')
   if (!response.ok) {
     const detail = isRecord(payload) && typeof payload.detail === 'string' ? payload.detail : null
     throw new Error(detail ?? 'Não foi possível processar a imagem. Confira as opções e tente novamente.')

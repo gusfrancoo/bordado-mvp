@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from io import BytesIO
+import logging
 from math import isfinite
 from struct import error as StructError
 
@@ -12,6 +13,7 @@ from .inkstitch import DEFAULT_MATRIX_FORMAT, MATRIX_FORMATS, EngineError, expor
 from .svg import build_svg
 
 
+logger = logging.getLogger(__name__)
 MAX_DESIGN_MM = 200
 # These formats require a separate color reference for the preview.
 REFERENCE_COLOR_FORMATS = frozenset(('dst', 'exp', 'gcode', 'sew', 'u01'))
@@ -56,6 +58,8 @@ def convert_image(content: bytes, width_mm: float, *,
 
     colors_from_file = matrix_format not in REFERENCE_COLOR_FORMATS
     matrix_formats = (matrix_format,) if colors_from_file else (matrix_format, 'vp3')
+    logger.info('Arte preparada: %d regiões, %d cores. Ink/Stitch gerando .%s.',
+                len(artwork.regions), len(artwork.colors), matrix_format)
     matrices = export_matrices(build_svg(artwork, width_mm), matrix_formats)
     matrix = matrices[matrix_format]
     pattern = read_matrix(matrix, matrix_format)

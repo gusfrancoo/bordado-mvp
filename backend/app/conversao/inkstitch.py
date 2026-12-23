@@ -1,4 +1,5 @@
 from io import BytesIO
+import logging
 from pathlib import Path
 import os
 import subprocess
@@ -8,6 +9,8 @@ from zipfile import BadZipFile, ZipFile
 
 MATRIX_FORMATS = ('pes', 'pec', 'dst', 'exp', 'jef', 'sew', 'vp3', 'xxx', 'u01', 'tbf', 'gcode')
 DEFAULT_MATRIX_FORMAT = MATRIX_FORMATS[0]
+ENGINE_TIMEOUT_SECONDS = 90
+logger = logging.getLogger(__name__)
 
 
 class EngineError(RuntimeError):
@@ -29,13 +32,17 @@ def export_matrices(svg: bytes, matrix_formats: tuple[str, ...]) -> dict[str, by
                 [str(executable), '--extension=zip', *format_options, str(source)],
                 cwd=temporary,
                 capture_output=True,
-                timeout=90,
+                timeout=ENGINE_TIMEOUT_SECONDS,
                 check=True,
                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
             )
         except subprocess.TimeoutExpired as exc:
-            raise EngineError('A conversão excedeu o tempo limite.') from exc
-        except (OSError, subprocess.CalledProcessError) as exc:
+            raise EngineError(f'O Ink/Stitch excedeu {ENGINE_TIMEOUT_SECONDS} segundos ao gerar os pontos.') from exc
+        except subprocess.CalledProcessError as exc:
+            stderr = exc.stderr.decode('utf-8', errors='replace').strip()
+            logger.warning('Ink/Stitch saiu com código %d. %s', exc.returncode, stderr[-1500:])
+            raise EngineError('O Ink/Stitch falhou ao gerar a matriz.') from exc
+        except OSError as exc:
             raise EngineError('O Ink/Stitch falhou ao gerar a matriz.') from exc
 
         try:
