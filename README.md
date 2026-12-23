@@ -12,6 +12,8 @@ Na pasta do projeto, com o ambiente e o front preparados, execute:
 
 Abra [http://127.0.0.1:8765](http://127.0.0.1:8765). Clique em **Usar imagem de teste**, deixe a largura em 6 cm, escolha **Formato da matriz** e selecione **Gerar matriz**. Pare o processo com Ctrl+C.
 
+O servidor escreve o andamento das requisições no terminal e em `.local/servidor.log`. Para acompanhar a instância que já está rodando em outro terminal, use `Get-Content .\.local\servidor.log -Tail 30 -Wait` na pasta do projeto.
+
 O Ink/Stitch 3.3.0 instalado exporta `.pes` (padrão), `.pec`, `.dst`, `.exp`, `.jef`, `.sew`, `.vp3`, `.xxx`, `.u01`, `.tbf` e `.gcode`. Escolha a extensão que o modelo da máquina aceita. A prévia usa os pontos do formato selecionado. Quando a tela mostra **Cores de referência**, use a sequência exibida para preparar as linhas.
 
 ## Preparar outro ambiente
@@ -39,9 +41,9 @@ $env:PYTHONPATH = 'backend'
 
 Para exportar outro formato no CLI, altere a extensão de `--output`, por exemplo, para `amostra.jef`.
 
-O CLI e a API usam a mesma função de conversão. Use `--colors 6 --ignore-background` no CLI para solicitar seis cores e ignorar tecido de cor uniforme na borda. A API recebe imagem e opções em `POST /api/arte` para mostrar o desenho preparado. `GET /api/formatos` lista as extensões. `POST /api/matrizes` recebe também a largura em milímetros e o campo opcional `matrix_format` (por exemplo, `jef`) e devolve `matrix_base64`, a extensão em `matrix_format`, as prévias, o tamanho, a contagem de pontos e a sequência de linhas. Cada conversão usa um diretório temporário e o serviço fica disponível apenas na própria máquina.
+O CLI e a API usam a mesma função de conversão. Use `--ignore-background` no CLI para ignorar tecido de cor uniforme na borda. A API recebe a imagem e a opção de fundo em `POST /api/arte` para mostrar o desenho preparado. `GET /api/formatos` lista as extensões. `POST /api/matrizes` recebe também a largura em milímetros e o campo opcional `matrix_format` (por exemplo, `jef`) e devolve `matrix_base64`, a extensão em `matrix_format`, as prévias, o tamanho, a contagem de pontos e a sequência de linhas. Cada conversão usa um diretório temporário e o serviço fica disponível apenas na própria máquina.
 
-Em **Quantidade de cores**, deixe o campo vazio para a escolha automática ou indique quantas cores deseja usar. A preparação preserva artes de paleta pequena e agrupa tons de fotos. A opção **Ignorar fundo da borda** usa a cor ao redor da imagem como referência e funciona melhor com tecido uniforme e contrastante. Compare **Original** e **Arte preparada** para conferir o que será bordado.
+A preparação agrupa pixels vizinhos de tons próximos e usa uma cor da própria imagem para representar cada região. A quantidade de cores resulta das regiões detectadas. A paleta gravada na matriz depende do formato da máquina. A opção **Ignorar fundo da borda** usa a cor ao redor da imagem como referência e funciona melhor com tecido uniforme e contrastante. Compare **Original** e **Arte preparada** para conferir o que será bordado.
 
 O piloto aceita JPEG e PNG, com ou sem transparência. Arquivos de até 24 MB e 64 megapixels são reduzidos se necessário para o processamento. A largura configurável é de 1 a 20 cm e a altura calculada pode chegar a 20 cm. Regiões de uma cor são agrupadas e os vazados transparentes são preservados. Confira o tamanho com o bastidor antes de levar a matriz à máquina.
 

@@ -48,9 +48,10 @@ As matrizes do pacote *Ganso e Cerejinhas* são referências para leitura e visu
 - A ampliação de formatos foi verificada com a exportação e leitura de 11 extensões de matriz do Ink/Stitch 3.3.0. O navegador baixou DST e JEF com a extensão selecionada. Para formatos que usam uma paleta de referência, a prévia combina os pontos do arquivo selecionado com as cores do mesmo desenho exportado em VP3.
 - A próxima validação é abrir a matriz no Embird e bordar em retalho na máquina da usuária. Compatibilidade física e execução em container continuam a verificar.
 
-## Entrada de fotos e paleta configurável
+## Entrada de fotos e preservação das cores
 
-- O piloto recebe PNG e JPEG com ou sem transparência. A rota POST /api/arte permite conferir o resultado de remoção de fundo e de agrupamento de tons antes da exportação.
-- A preparação preserva paletas pequenas detectadas e reduz automaticamente imagens com muitos tons. A quantidade de cores desejada pode ser definida por conversão. A remoção de fundo usa a cor da borda e funciona melhor com tecido uniforme e contrastante.
-- O build passou. A amostra PNG original preservou 60 × 30 mm, dois blocos e o vazado. Um PNG sintético de cinco cores manteve as cinco na preparação. Um JPEG sintético com textura de tecido passou pelas prévias de três e cinco cores e gerou um PES lido de volta com cinco blocos. A preparação também foi exercitada no navegador a 390 px.
-- A foto real da estampa e o bordado no equipamento ainda são testes pendentes.
+- O piloto recebe PNG e JPEG com ou sem transparência. A rota `POST /api/arte` permite conferir os contornos e o resultado da remoção opcional do fundo antes da exportação.
+- A preparação agrupa tons próximos por vizinhança antes de extrair os contornos. Cada grupo usa uma cor da imagem como referência e a quantidade final de cores resulta das regiões encontradas. A remoção opcional de fundo usa a cor da borda e funciona melhor com tecido uniforme e contrastante.
+- A amostra PNG original preservou 60 × 30 mm, dois blocos e o vazado. A preparação também foi exercitada no navegador a 390 px.
+- A foto real da estampa passou pela preparação da arte. As sombras do tecido e as pétalas claras exigem uma separação melhor entre a estampa e o fundo. A validação no equipamento continua pendente.
+- Com o agrupamento por semelhança, um JPEG sintético com variação de luminosidade passou de 32 para 11 cores na arte preparada. A matriz PES relida mediu 60 × 28 mm e teve 3.134 pontos. O PNG de referência gerou o mesmo PES de 60 × 30 mm. A amostra com 300 cores preservou a paleta tanto na arte preparada quanto no VP3 relido. A qualidade do agrupamento na foto da estampa ainda precisa ser conferida.
