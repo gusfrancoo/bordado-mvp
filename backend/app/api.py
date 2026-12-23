@@ -44,11 +44,9 @@ def list_formats() -> tuple[str, ...]:
 
 @app.post('/api/arte', response_model=ArtworkResponse)
 def prepare_artwork(image: Annotated[UploadFile, File()],
-                    target_colors: Annotated[int | None, Form()] = None,
                     ignore_background: Annotated[bool, Form()] = False) -> ArtworkResponse:
     try:
-        artwork = read_artwork(image.file.read(MAX_FILE_BYTES + 1),
-                               target_colors=target_colors, ignore_background=ignore_background)
+        artwork = read_artwork(image.file.read(MAX_FILE_BYTES + 1), ignore_background=ignore_background)
     except ImageError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -61,13 +59,11 @@ def prepare_artwork(image: Annotated[UploadFile, File()],
 @app.post('/api/matrizes', response_model=MatrixResponse, response_model_exclude_none=True)
 def create_matrix(image: Annotated[UploadFile, File()],
                   width_mm: Annotated[float, Form()],
-                  target_colors: Annotated[int | None, Form()] = None,
                   ignore_background: Annotated[bool, Form()] = False,
                   matrix_format: Annotated[str, Form()] = DEFAULT_MATRIX_FORMAT) -> MatrixResponse:
     try:
         result = convert_image(image.file.read(MAX_FILE_BYTES + 1), width_mm,
-                               matrix_format=matrix_format,
-                               target_colors=target_colors, ignore_background=ignore_background)
+                               matrix_format=matrix_format, ignore_background=ignore_background)
     except ImageError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except EngineError as exc:

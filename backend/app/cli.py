@@ -10,7 +10,6 @@ def main() -> None:
     parser = ArgumentParser(description='Gera uma matriz de bordado a partir de um PNG ou JPEG.')
     parser.add_argument('image', type=Path)
     parser.add_argument('--width-mm', type=float, required=True)
-    parser.add_argument('--colors', type=int, help='Quantidade desejada de cores na arte.')
     parser.add_argument('--ignore-background', action='store_true',
                         help='Ignora o fundo de cor próxima à borda.')
     extensions = ', '.join(f'.{matrix_format}' for matrix_format in MATRIX_FORMATS)
@@ -22,8 +21,7 @@ def main() -> None:
     try:
         with options.image.open('rb') as image_file:
             result = convert_image(image_file.read(MAX_FILE_BYTES + 1), options.width_mm,
-                                   matrix_format=matrix_format,
-                                   target_colors=options.colors, ignore_background=options.ignore_background)
+                                   matrix_format=matrix_format, ignore_background=options.ignore_background)
         with options.output.open('xb') as output:
             output.write(result.matrix)
     except (OSError, ImageError, EngineError) as exc:

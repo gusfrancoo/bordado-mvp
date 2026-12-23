@@ -1,8 +1,3 @@
-export type ArtworkOptions = {
-  targetColors?: number
-  ignoreBackground: boolean
-}
-
 export type ArtworkResult = {
   artwork_png_base64: string
   artwork_colors: string[]
@@ -47,12 +42,11 @@ function isMatrixResult(value: unknown): value is MatrixResult {
     && isArtworkResult(value)
 }
 
-async function postImage(route: string, image: File, options: ArtworkOptions,
+async function postImage(route: string, image: File, ignoreBackground: boolean,
   matrix?: { widthMm: number, format: string }): Promise<unknown> {
   const body = new FormData()
   body.set('image', image)
-  body.set('ignore_background', String(options.ignoreBackground))
-  if (options.targetColors !== undefined) body.set('target_colors', String(options.targetColors))
+  body.set('ignore_background', String(ignoreBackground))
   if (matrix) {
     body.set('width_mm', String(matrix.widthMm))
     body.set('matrix_format', matrix.format)
@@ -69,8 +63,8 @@ async function postImage(route: string, image: File, options: ArtworkOptions,
   return payload
 }
 
-export async function prepareArtwork(image: File, options: ArtworkOptions): Promise<ArtworkResult> {
-  const payload = await postImage('/api/arte', image, options)
+export async function prepareArtwork(image: File, ignoreBackground: boolean): Promise<ArtworkResult> {
+  const payload = await postImage('/api/arte', image, ignoreBackground)
   if (!isArtworkResult(payload)) throw new Error('A API retornou uma prévia inválida.')
   return payload
 }
@@ -85,9 +79,9 @@ export async function loadMatrixFormats(signal: AbortSignal): Promise<string[]> 
   return payload
 }
 
-export async function generateMatrix(image: File, widthMm: number, options: ArtworkOptions,
+export async function generateMatrix(image: File, widthMm: number, ignoreBackground: boolean,
   format: string): Promise<MatrixResult> {
-  const payload = await postImage('/api/matrizes', image, options, { widthMm, format })
+  const payload = await postImage('/api/matrizes', image, ignoreBackground, { widthMm, format })
   if (!isMatrixResult(payload) || payload.matrix_format !== format) {
     throw new Error('A API retornou uma matriz inválida.')
   }

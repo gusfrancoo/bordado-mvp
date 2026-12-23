@@ -1,9 +1,18 @@
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import cv2
 import numpy as np
 
-from .normalizacao import ImageError, decode_image, normalize_colors, remove_edge_background
+from .normalizacao import ImageError, decode_image, remove_edge_background
+
+
+# OpenCV encodes Lab lightness on 0–255 and offsets the two chromatic channels.
+LAB_COLOR_TOLERANCE = (14, 7, 7)
+ORTHOGONAL_NEIGHBORS = (
+    (np.s_[:, :-1], np.s_[:, 1:]),
+    (np.s_[:-1, :], np.s_[1:, :]),
+)
 
 
 @dataclass(frozen=True)
@@ -24,8 +33,97 @@ class Artwork:
         return tuple(dict.fromkeys(region.color for region in self.regions))
 
 
-def read_artwork(content: bytes, *, target_colors: int | None = None,
-                 ignore_background: bool = False) -> Artwork:
+def group_similar_colors(rgb: np.ndarray, foreground: np.ndarray) -> np.ndarray:
+    original_lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB)
+    # Exclude masked-out colors from smoothing along transparent or removed edges.
+    original_lab[~foreground] = 0
+    lab = cv2.bilateralFilter(original_lab, 9, 14, 4)
+    signed_lab = lab.astype(np.int16)
+    candidates = np.zeros_like(foreground)
+    # An isolated seed cannot begin a group. Skip it without calling floodFill.
+    for first, second in ORTHOGONAL_NEIGHBORS:
+        difference = np.abs(signed_lab[first] - signed_lab[second])
+        similar = foreground[first] & foreground[second] & np.all(difference <= LAB_COLOR_TOLERANCE, axis=2)
+        candidates[first] |= similar
+        candidates[second] |= similar
+
+    # Start in locally uniform areas so thin transitions do not set a region's reference color.
+    kernel = np.ones((3, 3), dtype=np.uint8)
+    variation = cv2.morphologyEx(lab, cv2.MORPH_GRADIENT, kernel).max(axis=2)
+    smoothing_difference = np.abs(signed_lab - original_lab).max(axis=2)
+    priority = (variation + smoothing_difference).ravel()
+    seeds = np.flatnonzero(candidates)
+    seeds = seeds[np.argsort(priority[seeds], stable=True)]
+
+    height, width = foreground.shape
+    mask = np.ones((height + 2, width + 2), dtype=np.uint8)
+    visited = mask[1:-1, 1:-1]
+    visited[foreground] = 0
+    grouped = rgb.copy()
+    # Fixed range compares every pixel with the seed and prevents gradual color drift.
+    flags = 4 | cv2.FLOODFILL_FIXED_RANGE | cv2.FLOODFILL_MASK_ONLY | (2 << 8)
+    for seed in seeds:
+        y, x = divmod(int(seed), width)
+        if visited[y, x]:
+            continue
+        area, _, _, (left, top, region_width, region_height) = cv2.floodFill(
+            lab, mask, (x, y), 0, LAB_COLOR_TOLERANCE, LAB_COLOR_TOLERANCE, flags,
+        )
+        if area == 1:
+            visited[y, x] = 1
+            continue
+
+        rows = slice(top, top + region_height)
+        columns = slice(left, left + region_width)
+        region_mask = visited[rows, columns]
+        selected = region_mask == 2
+        grouped[rows, columns][selected] = rgb[y, x]
+        region_mask[selected] = 1
+
+    return grouped
+
+
+def color_masks(rgb: np.ndarray, foreground: np.ndarray) -> Iterator[tuple[int, int, int, np.ndarray]]:
+    color_map = ((rgb[:, :, 0].astype(np.int32) << 16)
+                 | (rgb[:, :, 1].astype(np.int32) << 8) | rgb[:, :, 2])
+    color_map[~foreground] = -1
+
+    # Isolated pixels have zero contour area. Skip them before allocating masks for a large palette.
+    connected = np.zeros(foreground.shape, dtype=bool)
+    for left, right in (
+        *ORTHOGONAL_NEIGHBORS,
+        (np.s_[:-1, :-1], np.s_[1:, 1:]),
+        (np.s_[:-1, 1:], np.s_[1:, :-1]),
+    ):
+        same_color = color_map[left] == color_map[right]
+        connected[left] |= same_color
+        connected[right] |= same_color
+
+    ys, xs = np.nonzero(connected & foreground)
+    if not len(xs):
+        return
+
+    pixel_colors = color_map[ys, xs]
+    order = np.argsort(pixel_colors, kind='stable')
+    ys, xs, pixel_colors = ys[order], xs[order], pixel_colors[order]
+    starts = np.r_[0, np.flatnonzero(pixel_colors[1:] != pixel_colors[:-1]) + 1]
+    ends = np.r_[starts[1:], len(xs)]
+    colors, counts = np.unique(color_map[foreground], return_counts=True)
+    group_counts = counts[np.searchsorted(colors, pixel_colors[starts])]
+
+    for index in np.argsort(-group_counts, kind='stable'):
+        start, end = starts[index], ends[index]
+        if end - start < 3:
+            continue
+        rows, columns = ys[start:end], xs[start:end]
+        x, y = int(columns.min()), int(rows.min())
+        width, height = int(columns.max()) - x + 1, int(rows.max()) - y + 1
+        mask = np.zeros((height, width), dtype=np.uint8)
+        mask[rows - y, columns - x] = 1
+        yield int(pixel_colors[start]), x, y, mask
+
+
+def read_artwork(content: bytes, *, ignore_background: bool = False) -> Artwork:
     image = decode_image(content)
     foreground = image[:, :, 3] >= 128
     rgb = np.ascontiguousarray(image[:, :, :3])
@@ -34,16 +132,12 @@ def read_artwork(content: bytes, *, target_colors: int | None = None,
     if not foreground.any():
         raise ImageError('Nenhuma arte foi encontrada. Experimente manter o fundo ou enviar uma foto com mais contraste.')
 
-    normalized, colors, counts, reduced = normalize_colors(rgb, foreground, target_colors)
-    min_area = max(3, int(foreground.sum() * 0.00010)) if reduced else 1
-
     regions: list[Region] = []
     preview = np.zeros(image.shape, dtype=np.uint8)
     bounds: list[tuple[int, int, int, int]] = []
-    for color_index in np.argsort(-counts, kind='stable'):
-        red, green, blue = colors[color_index]
-        mask = np.uint8(foreground & np.all(normalized == colors[color_index], axis=2))
-        contours, hierarchy = cv2.findContours(mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+    grouped = group_similar_colors(rgb, foreground)
+    for color, x, y, mask in color_masks(grouped, foreground):
+        contours, hierarchy = cv2.findContours(mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE, offset=(x, y))
         if hierarchy is None:
             continue
 
@@ -51,26 +145,22 @@ def read_artwork(content: bytes, *, target_colors: int | None = None,
         rendered = np.zeros(mask.shape, dtype=np.uint8)
         for index in np.flatnonzero(parents == -1):
             outer = contours[index]
-            if cv2.contourArea(outer) < min_area:
+            if cv2.contourArea(outer) < 1:
                 continue
             holes = [contours[child] for child in np.flatnonzero(parents == index)
-                     if cv2.contourArea(contours[child]) >= min_area]
+                     if cv2.contourArea(contours[child]) > 0]
             paths = (outer, *holes)
-            if reduced:
-                simplified_outer = cv2.approxPolyDP(outer, 0.65, True)
-                if len(simplified_outer) < 3:
-                    continue
-                simplified_holes = [cv2.approxPolyDP(hole, 0.65, True) for hole in holes]
-                paths = (simplified_outer, *(hole for hole in simplified_holes if len(hole) >= 3))
             regions.append(Region(
-                f'#{red:02x}{green:02x}{blue:02x}',
+                f'#{color:06x}',
                 tuple(tuple((int(x), int(y)) for x, y in path.reshape(-1, 2)) for path in paths),
             ))
             bounds.append(cv2.boundingRect(paths[0]))
-            cv2.fillPoly(rendered, paths, 1)
+            cv2.fillPoly(rendered, paths, 1, offset=(-x, -y))
 
-        # A máscara original protege regiões vizinhas nas bordas simplificadas dos polígonos.
-        preview[(rendered != 0) & (mask != 0)] = (blue, green, red, 255)
+        # Render the same paths and color order that will be sent to the SVG.
+        height, width = mask.shape
+        color_preview = preview[y:y + height, x:x + width]
+        color_preview[rendered != 0] = (color & 255, (color >> 8) & 255, color >> 16, 255)
 
     if not regions:
         raise ImageError('A arte precisa ter pelo menos uma área preenchida.')

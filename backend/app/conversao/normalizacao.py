@@ -8,13 +8,25 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 MAX_FILE_BYTES = 24 * 1024 * 1024
 MAX_SOURCE_PIXELS = 64_000_000
 WORKING_EDGE = 1536
-AUTO_PRESERVE_COLORS = 24
-AUTO_PHOTO_COLORS = 8
-MAX_TARGET_COLORS = 256
 
 
 class ImageError(ValueError):
     pass
+
+
+def to_rgba(image: Image.Image) -> Image.Image:
+    if not image.mode.startswith('I;16'):
+        return image.convert('RGBA')
+
+    # Preserve the range of 16-bit gray levels and compare transparency before reducing precision.
+    samples = np.asarray(image, dtype=np.uint16)
+    gray = cv2.convertScaleAbs(samples, alpha=1 / 257)
+    rgba = Image.fromarray(gray).convert('RGBA')
+    transparent = image.info.get('transparency')
+    if isinstance(transparent, int):
+        alpha = np.uint8(samples != transparent) * 255
+        rgba.putalpha(Image.fromarray(alpha))
+    return rgba
 
 
 def decode_image(content: bytes) -> np.ndarray:
@@ -29,10 +41,9 @@ def decode_image(content: bytes) -> np.ndarray:
                 raise ImageError('A imagem deve ter até 64 megapixels.')
             if source.format == 'JPEG':
                 source.draft('RGB', (WORKING_EDGE, WORKING_EDGE))
-            image = ImageOps.exif_transpose(source).convert('RGBA')
-            # Redimensionar arte com transparência por vizinho mais próximo evita criar novos tons.
-            has_transparency = 'A' in source.getbands() or 'transparency' in source.info
-            resampling = Image.Resampling.NEAREST if has_transparency else Image.Resampling.LANCZOS
+            image = to_rgba(ImageOps.exif_transpose(source))
+            # Keep the original palette when resizing PNG artwork to the working dimensions.
+            resampling = Image.Resampling.NEAREST if source.format == 'PNG' else Image.Resampling.LANCZOS
             image.thumbnail((WORKING_EDGE, WORKING_EDGE), resampling)
             return np.array(image)
     except UnidentifiedImageError as exc:
@@ -57,28 +68,3 @@ def remove_edge_background(rgb: np.ndarray, foreground: np.ndarray) -> np.ndarra
     _, labels = cv2.connectedComponents(similar, connectivity=4)
     edge_labels = np.unique(labels[border & (similar != 0)])
     return foreground & ~np.isin(labels, edge_labels)
-
-
-def normalize_colors(rgb: np.ndarray, foreground: np.ndarray,
-                     target_colors: int | None) -> tuple[np.ndarray, np.ndarray, np.ndarray, bool]:
-    if target_colors is not None and not 1 <= target_colors <= MAX_TARGET_COLORS:
-        raise ImageError(f'Escolha uma quantidade de 1 a {MAX_TARGET_COLORS} cores.')
-
-    pixels = rgb[foreground]
-    colors, counts = np.unique(pixels, axis=0, return_counts=True)
-    target = target_colors or (AUTO_PHOTO_COLORS if len(colors) > AUTO_PRESERVE_COLORS else len(colors))
-    if len(colors) <= target:
-        return rgb, colors, counts, False
-
-    # A paleta vem das regiões visíveis, sem gastar cores com o tecido já removido.
-    smoothed = cv2.medianBlur(rgb, 3)[foreground] if len(colors) > AUTO_PRESERVE_COLORS else pixels
-    packed = Image.fromarray(smoothed.reshape(-1, 1, 3))
-    quantized = packed.quantize(colors=target, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
-    palette = np.unique(np.asarray(quantized.convert('RGB')).reshape(-1, 3), axis=0)
-    _, nearest = cv2.batchDistance(smoothed.astype(np.float32), palette.astype(np.float32),
-                                   cv2.CV_32F, normType=cv2.NORM_L2, K=1)
-    grouped = palette[nearest.ravel()]
-    normalized = rgb.copy()
-    normalized[foreground] = grouped
-    colors, counts = np.unique(grouped, axis=0, return_counts=True)
-    return normalized, colors, counts, True

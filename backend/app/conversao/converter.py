@@ -43,14 +43,14 @@ def read_matrix(matrix: bytes, matrix_format: str) -> embroidery.EmbPattern:
 
 
 def convert_image(content: bytes, width_mm: float, *,
-                  matrix_format: str = DEFAULT_MATRIX_FORMAT, target_colors: int | None = None,
+                  matrix_format: str = DEFAULT_MATRIX_FORMAT,
                   ignore_background: bool = False) -> ConversionResult:
     if matrix_format not in MATRIX_FORMATS:
         raise ImageError('Escolha um formato de matriz disponível.')
     if not isfinite(width_mm) or not 10 <= width_mm <= MAX_DESIGN_MM:
         raise ImageError('Escolha uma largura de 1 a 20 cm.')
 
-    artwork = read_artwork(content, target_colors=target_colors, ignore_background=ignore_background)
+    artwork = read_artwork(content, ignore_background=ignore_background)
     if width_mm * artwork.height / artwork.width > MAX_DESIGN_MM:
         raise ImageError('O bordado ficaria com mais de 20 cm de altura. Reduza a largura.')
 

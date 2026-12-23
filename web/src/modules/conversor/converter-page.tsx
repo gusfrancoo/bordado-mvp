@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 
 import { downloadMatrix, generateMatrix, loadExample, loadMatrixFormats, prepareArtwork } from './services/matrix'
-import type { ArtworkOptions, ArtworkResult, MatrixResult } from './services/matrix'
+import type { ArtworkResult, MatrixResult } from './services/matrix'
 
 const measures = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 })
 const counts = new Intl.NumberFormat('pt-BR')
@@ -14,7 +14,6 @@ export function ConverterPage() {
   const [matrixFormat, setMatrixFormat] = useState('pes')
   const [formats, setFormats] = useState<string[] | null>(null)
   const [formatsError, setFormatsError] = useState(false)
-  const [targetColors, setTargetColors] = useState('')
   const [ignoreBackground, setIgnoreBackground] = useState(false)
   const [artwork, setArtwork] = useState<ArtworkResult | null>(null)
   const [result, setResult] = useState<MatrixResult | null>(null)
@@ -51,23 +50,11 @@ export function ConverterPage() {
     resetArtwork()
   }
 
-  function getOptions(): ArtworkOptions | null {
-    if (targetColors) {
-      const amount = Number(targetColors)
-      if (!Number.isInteger(amount) || amount < 1 || amount > 256) {
-        setError('Informe uma quantidade de 1 a 256 cores ou deixe o campo vazio.')
-        return null
-      }
-    }
-    return { ignoreBackground, targetColors: targetColors ? Number(targetColors) : undefined }
-  }
-
   async function useExample() {
     setPending('sample')
     setError('')
     try {
       selectImage(await loadExample())
-      setTargetColors('')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Não foi possível abrir a amostra.')
     } finally {
@@ -77,12 +64,10 @@ export function ConverterPage() {
 
   async function showArtwork() {
     if (!image || busy) return
-    const options = getOptions()
-    if (!options) return
     setPending('artwork')
     setError('')
     try {
-      setArtwork(await prepareArtwork(image, options))
+      setArtwork(await prepareArtwork(image, ignoreBackground))
       setCurrentView('artwork')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Não foi possível preparar a arte.')
@@ -94,12 +79,10 @@ export function ConverterPage() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!image || busy) return
-    const options = getOptions()
-    if (!options) return
     setPending('matrix')
     setError('')
     try {
-      const generated = await generateMatrix(image, Number(widthCm) * 10, options, matrixFormat)
+      const generated = await generateMatrix(image, Number(widthCm) * 10, ignoreBackground, matrixFormat)
       setArtwork(generated)
       setResult(generated)
       setCurrentView('stitches')
@@ -121,7 +104,7 @@ export function ConverterPage() {
     <main className="workspace">
       <header className="page-header">
         <h1>Conversor de bordado</h1>
-        <p>Envie uma arte ou foto, ajuste as cores e confira os pontos antes de baixar a matriz.</p>
+        <p>Envie uma arte ou foto, escolha a largura e confira os pontos antes de baixar a matriz.</p>
       </header>
       <div className="workflow">
         <form className="panel setup" onSubmit={submit} aria-busy={busy}>
@@ -162,10 +145,6 @@ export function ConverterPage() {
               <p className="hint" id="width-hint">Largura em centímetros. A altura segue a proporção da arte.</p>
             </div>
             <div className="field">
-              <label htmlFor="target-colors">Quantidade de cores</label>
-              <input className="plain-input" id="target-colors" type="number" min="1" max="256" step="1"
-                value={targetColors} placeholder="Automática" disabled={busy}
-                onChange={(event) => { setTargetColors(event.target.value); resetArtwork() }} />
               <label className="check-option">
                 <input type="checkbox" checked={ignoreBackground} disabled={busy}
                   aria-describedby="background-hint"
