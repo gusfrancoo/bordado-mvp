@@ -8,7 +8,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .conversao.converter import convert_image
+from .conversao.converter import FillDensity, convert_image
 from .conversao.imagem import read_artwork
 from .conversao.inkstitch import DEFAULT_MATRIX_FORMAT, MATRIX_FORMATS, EngineError
 from .conversao.normalizacao import ImageError, MAX_FILE_BYTES
@@ -25,6 +25,7 @@ class ArtworkResponse(BaseModel):
 class MatrixResponse(ArtworkResponse):
     matrix_base64: str
     matrix_format: str
+    fill_density: FillDensity
     pes_base64: str | None = None
     preview_png_base64: str
     width_mm: float
@@ -69,14 +70,18 @@ def prepare_artwork(image: Annotated[UploadFile, File()],
 
 @app.post('/api/matrizes', response_model=MatrixResponse, response_model_exclude_none=True)
 def create_matrix(image: Annotated[UploadFile, File()],
-                  width_mm: Annotated[float, Form()],
+                  width_mm: Annotated[float | None, Form()] = None,
                   ignore_background: Annotated[bool, Form()] = False,
-                  matrix_format: Annotated[str, Form()] = DEFAULT_MATRIX_FORMAT) -> MatrixResponse:
+                  matrix_format: Annotated[str, Form()] = DEFAULT_MATRIX_FORMAT,
+                  height_mm: Annotated[float | None, Form()] = None,
+                  diameter_mm: Annotated[float | None, Form()] = None,
+                  fill_density: Annotated[FillDensity, Form()] = FillDensity.STANDARD) -> MatrixResponse:
     start = monotonic()
-    logger.info('POST /api/matrizes: recebida conversão para %r, %.1f mm, ignorar fundo=%s.',
-                matrix_format[:16], width_mm, ignore_background)
+    logger.info('POST /api/matrizes: formato=%r, largura=%s mm, altura=%s mm, diâmetro=%s mm, densidade=%s, ignorar fundo=%s.',
+                matrix_format[:16], width_mm, height_mm, diameter_mm, fill_density, ignore_background)
     try:
         result = convert_image(image.file.read(MAX_FILE_BYTES + 1), width_mm,
+                               height_mm=height_mm, diameter_mm=diameter_mm, fill_density=fill_density,
                                matrix_format=matrix_format, ignore_background=ignore_background)
     except ImageError as exc:
         logger.info('POST /api/matrizes: %s', exc)
@@ -91,6 +96,7 @@ def create_matrix(image: Annotated[UploadFile, File()],
     return MatrixResponse(
         matrix_base64=matrix_base64,
         matrix_format=result.matrix_format,
+        fill_density=fill_density,
         pes_base64=matrix_base64 if result.matrix_format == 'pes' else None,
         preview_png_base64=b64encode(result.preview_png).decode('ascii'),
         artwork_png_base64=b64encode(result.artwork.preview_png).decode('ascii'),

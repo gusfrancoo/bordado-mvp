@@ -43,7 +43,7 @@ As matrizes do pacote *Ganso e Cerejinhas* são referências para leitura e visu
 ## Estado do MVP local
 
 - O código está organizado em web e backend. A API e o CLI reaproveitam o mesmo conversor. O backend serve o build do React em http://127.0.0.1:8765.
-- O endpoint `POST /api/matrizes` recebe `image`, `width_mm` e `matrix_format` em formulário multipart. Retorna as dimensões observadas, as cores dos blocos, a contagem de pontos, a prévia PNG e a matriz em Base64. `GET /api/formatos` fornece a lista usada na tela. O formato padrão é PES.
+- O endpoint `POST /api/matrizes` recebe `image` e as medidas em formulário multipart. Use `width_mm` para definir a largura, `width_mm` com `height_mm` para encaixar numa área retangular, ou `diameter_mm` para encaixar numa área circular. `fill_density` aceita `open`, `standard` ou `dense`. A resposta inclui dimensões observadas, densidade, cores dos blocos, contagem de pontos, prévia PNG e matriz em Base64. `GET /api/formatos` fornece a lista de formatos, com PES como padrão.
 - Build e verificação de tipos do frontend passaram. O CLI e o download pelo navegador geraram a amostra de 60 × 30 mm, com dois blocos. Em viewport móvel de 390 px, o navegador exibiu o erro para um PNG inválido e gerou a matriz de 80 × 40 mm para o PNG de teste.
 - A ampliação de formatos foi verificada com a exportação e leitura de 11 extensões de matriz do Ink/Stitch 3.3.0. O navegador baixou DST e JEF com a extensão selecionada. Para formatos que usam uma paleta de referência, a prévia combina os pontos do arquivo selecionado com as cores do mesmo desenho exportado em VP3.
 - A próxima validação é abrir a matriz no Embird e bordar em retalho na máquina da usuária. Compatibilidade física e execução em container continuam a verificar.

@@ -41,11 +41,15 @@ $env:PYTHONPATH = 'backend'
 
 Para exportar outro formato no CLI, altere a extensão de `--output`, por exemplo, para `amostra.jef`.
 
+Use `--width-mm` para definir a largura final. Acrescente `--height-mm` para encaixar a arte numa área retangular ou use `--diameter-mm` para uma área circular. `--fill-density` aceita `open`, `standard` e `dense`.
+
 O CLI e a API usam a mesma função de conversão. Use `--ignore-background` no CLI para ignorar tecido de cor uniforme na borda. A API recebe a imagem e a opção de fundo em `POST /api/arte` para mostrar o desenho preparado. `GET /api/formatos` lista as extensões. `POST /api/matrizes` recebe também a largura em milímetros e o campo opcional `matrix_format` (por exemplo, `jef`) e devolve `matrix_base64`, a extensão em `matrix_format`, as prévias, o tamanho, a contagem de pontos e a sequência de linhas. Cada conversão usa um diretório temporário e o serviço fica disponível apenas na própria máquina.
 
 A preparação agrupa pixels vizinhos de tons próximos e usa uma cor da própria imagem para representar cada região. A quantidade de cores resulta das regiões detectadas. A paleta gravada na matriz depende do formato da máquina. A opção **Ignorar fundo da borda** usa a cor ao redor da imagem como referência e funciona melhor com tecido uniforme e contrastante. Compare **Original** e **Arte preparada** para conferir o que será bordado.
 
-O piloto aceita JPEG e PNG, com ou sem transparência. Arquivos de até 24 MB e 64 megapixels são reduzidos se necessário para o processamento. A largura configurável é de 1 a 20 cm e a altura calculada pode chegar a 20 cm. Regiões de uma cor são agrupadas e os vazados transparentes são preservados. Confira o tamanho com o bastidor antes de levar a matriz à máquina.
+Na etapa **Matriz**, escolha a largura do desenho ou informe a área disponível, retangular ou circular. As medidas configuráveis vão de 1 a 20 cm, e o conversor mantém a proporção da arte. A densidade pode ser **Aberto**, **Padrão** ou **Mais fechado**. Confira o tamanho real na aba **Pontos** antes de levar a matriz à máquina.
+
+O piloto aceita JPEG e PNG, com ou sem transparência. Arquivos de até 24 MB e 64 megapixels são reduzidos se necessário para o processamento. Regiões de uma cor são agrupadas e os vazados transparentes são preservados.
 
 ## Documentação
 

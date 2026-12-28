@@ -3,8 +3,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 import { ConverterPreview, type PreviewView } from './partials/converter-preview'
 import { ConverterSteps, type ConverterStep } from './partials/converter-steps'
+import { MatrixSettings, type MatrixSettingsValues } from './partials/matrix-settings'
 import { downloadMatrix, generateMatrix, loadExample, loadMatrixFormats, prepareArtwork } from './services/matrix'
-import type { MatrixResult } from './services/matrix'
+import type { MatrixResult, MatrixSize } from './services/matrix'
 
 const stepHeadings: Record<ConverterStep, string> = {
   image: 'Escolher imagem',
@@ -23,8 +24,9 @@ export function ConverterPage() {
   const [step, setStep] = useState<ConverterStep>('image')
   const [image, setImage] = useState<File | null>(null)
   const [imageUrl, setImageUrl] = useState('')
-  const [widthCm, setWidthCm] = useState('6')
-  const [format, setFormat] = useState('pes')
+  const [matrixSettings, setMatrixSettings] = useState<MatrixSettingsValues>({
+    sizeMode: 'width', widthCm: '6', heightCm: '6', diameterCm: '6', fillDensity: 'standard', format: 'pes',
+  })
   const [ignoreBackground, setIgnoreBackground] = useState(false)
   const [result, setResult] = useState<MatrixResult | null>(null)
   const [currentView, setCurrentView] = useState<PreviewView>('original')
@@ -93,7 +95,8 @@ export function ConverterPage() {
     setCurrentView('original')
   }
 
-  function resetMatrix() {
+  function updateMatrixSettings(settings: MatrixSettingsValues) {
+    setMatrixSettings(settings)
     matrixMutation.reset()
     setResult(null)
     setCurrentView('artwork')
@@ -118,7 +121,11 @@ export function ConverterPage() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (step !== 'matrix' || !image || !artwork || busy) return
-    matrixMutation.mutate({ image, ignoreBackground, widthMm: Number(widthCm) * 10, format })
+    const { sizeMode, widthCm, heightCm, diameterCm, fillDensity, format } = matrixSettings
+    const size: MatrixSize = sizeMode === 'circle'
+      ? { diameterMm: Number(diameterCm) * 10 }
+      : { widthMm: Number(widthCm) * 10, heightMm: sizeMode === 'rectangle' ? Number(heightCm) * 10 : undefined }
+    matrixMutation.mutate({ image, ignoreBackground, size, format, fillDensity })
   }
 
   return (
@@ -191,40 +198,8 @@ export function ConverterPage() {
               </div>
             )}
             {step === 'matrix' && (
-              <>
-                <div className="grid min-w-0 gap-2">
-                  <label htmlFor="width" className="text-[.91rem] font-[650]">Largura do bordado</label>
-                  <div className="flex items-center rounded-lg border border-[#aabcb0] pr-3
-                    focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-focus">
-                    <input id="width" type="number" min="1" max="20" step="0.1" required value={widthCm}
-                      className="w-full min-w-0 border-0 bg-transparent px-[11px] py-2.5 outline-none focus-visible:outline-none"
-                      aria-describedby="width-hint" disabled={busy} onChange={(event) => {
-                        setWidthCm(event.target.value)
-                        resetMatrix()
-                      }} />
-                    <span className="text-[.88rem] text-muted" aria-hidden="true">cm</span>
-                  </div>
-                  <p id="width-hint" className="text-[.82rem] leading-[1.4] text-muted">A altura segue a proporção da arte.</p>
-                </div>
-                <div className="grid min-w-0 gap-2">
-                  <label htmlFor="matrix-format" className="text-[.91rem] font-[650]">Formato da matriz</label>
-                  <select id="matrix-format" className="min-w-0 rounded-lg border border-[#aabcb0] bg-white px-[11px] py-2.5"
-                    value={format} disabled={busy || !formatsQuery.data} aria-describedby="matrix-format-hint"
-                    onChange={(event) => {
-                      setFormat(event.target.value)
-                      resetMatrix()
-                    }}>
-                    {(formatsQuery.data ?? ['pes']).map((extension) => (
-                      <option key={extension} value={extension}>.{extension.toUpperCase()}</option>
-                    ))}
-                  </select>
-                  <p id="matrix-format-hint" className="text-[.82rem] leading-[1.4] text-muted">
-                    {formatsQuery.isError
-                      ? 'A lista de formatos está indisponível. Você ainda pode gerar em PES.'
-                      : 'Escolha a extensão do arquivo que sua máquina aceita.'}
-                  </p>
-                </div>
-              </>
+              <MatrixSettings values={matrixSettings} onChange={updateMatrixSettings} formats={formatsQuery.data ?? null}
+                formatsError={formatsQuery.isError} busy={busy} />
             )}
           </div>
         </form>

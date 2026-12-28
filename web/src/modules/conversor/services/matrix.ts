@@ -6,6 +6,7 @@ export type ArtworkResult = {
 export type MatrixResult = ArtworkResult & {
   matrix_base64: string
   matrix_format: string
+  fill_density: FillDensity
   preview_png_base64: string
   width_mm: number
   height_mm: number
@@ -14,8 +15,15 @@ export type MatrixResult = ArtworkResult & {
   colors_from_file: boolean
 }
 
+export type FillDensity = 'open' | 'standard' | 'dense'
+
+export type MatrixSize =
+  | { widthMm: number, heightMm?: number, diameterMm?: never }
+  | { widthMm?: never, heightMm?: never, diameterMm: number }
+
+type MatrixOptions = { size: MatrixSize, format: string, fillDensity: FillDensity }
 type ArtworkRequest = { image: File, ignoreBackground: boolean }
-type MatrixRequest = ArtworkRequest & { widthMm: number, format: string }
+type MatrixRequest = ArtworkRequest & MatrixOptions
 
 const REQUEST_TIMEOUT_MS = 120_000
 
@@ -38,6 +46,7 @@ function isMatrixResult(value: unknown): value is MatrixResult {
   return isRecord(value)
     && typeof value.matrix_base64 === 'string'
     && typeof value.matrix_format === 'string'
+    && (value.fill_density === 'open' || value.fill_density === 'standard' || value.fill_density === 'dense')
     && typeof value.preview_png_base64 === 'string'
     && typeof value.width_mm === 'number'
     && typeof value.height_mm === 'number'
@@ -48,13 +57,17 @@ function isMatrixResult(value: unknown): value is MatrixResult {
 }
 
 async function postImage(route: string, image: File, ignoreBackground: boolean,
-  matrix?: { widthMm: number, format: string }): Promise<unknown> {
+  matrix?: MatrixOptions): Promise<unknown> {
   const body = new FormData()
   body.set('image', image)
   body.set('ignore_background', String(ignoreBackground))
   if (matrix) {
-    body.set('width_mm', String(matrix.widthMm))
+    const { widthMm, heightMm, diameterMm } = matrix.size
+    if (widthMm !== undefined) body.set('width_mm', String(widthMm))
+    if (heightMm !== undefined) body.set('height_mm', String(heightMm))
+    if (diameterMm !== undefined) body.set('diameter_mm', String(diameterMm))
     body.set('matrix_format', matrix.format)
+    body.set('fill_density', matrix.fillDensity)
   }
 
   const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
@@ -87,9 +100,9 @@ export async function loadMatrixFormats(signal: AbortSignal): Promise<string[]> 
   return payload
 }
 
-export async function generateMatrix({ image, ignoreBackground, widthMm, format }: MatrixRequest): Promise<MatrixResult> {
-  const payload = await postImage('/api/matrizes', image, ignoreBackground, { widthMm, format })
-  if (!isMatrixResult(payload) || payload.matrix_format !== format) {
+export async function generateMatrix({ image, ignoreBackground, ...options }: MatrixRequest): Promise<MatrixResult> {
+  const payload = await postImage('/api/matrizes', image, ignoreBackground, options)
+  if (!isMatrixResult(payload) || payload.matrix_format !== options.format || payload.fill_density !== options.fillDensity) {
     throw new Error('A API retornou uma matriz inválida.')
   }
   return payload
