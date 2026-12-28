@@ -3,7 +3,7 @@
 ## Objetivo e escopo atual
 
 - Comece pela prova de conceito local. Gere uma matriz a partir de uma arte sintética simples e valide o arquivo antes de implementar a interface web.
-- O MVP local recebe arte ou foto em PNG/JPEG, mantém a proporção na largura escolhida e entrega a arte preparada, uma prévia dos pontos e uma matriz para download. Preserve as cores das regiões detectadas. A quantidade de cores da origem não é motivo de rejeição e o conversor não impõe redução automática nem oferece um limite manual de cores. A remoção do fundo que chega à borda é opcional. Use `.PES` como formato de teste até confirmar o modelo da máquina e o formato usado na transferência.
+- O MVP local recebe arte ou foto em PNG/JPEG, mantém a proporção na largura escolhida e entrega a arte preparada, uma prévia dos pontos e uma matriz para download. No teste atual, a preparação usa uma paleta de até 12 cores e aproxima tons da arte quando necessário. A quantidade de cores da origem não é motivo de rejeição. A remoção do fundo que chega à borda é opcional. Use `.PES` como formato de teste até confirmar o modelo da máquina e o formato usado na transferência.
 - Nesta etapa, execute o serviço em `127.0.0.1`, sem cadastro, autenticação, banco ou histórico. Publicação e acesso remoto ficam para uma etapa própria.
 - Leia `PLANO-MVP.md`, os arquivos envolvidos e os contratos implementados. O pedido atual define o escopo. O código e os testes executados definem o estado da implementação.
 

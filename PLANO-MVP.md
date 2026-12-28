@@ -51,7 +51,7 @@ As matrizes do pacote *Ganso e Cerejinhas* são referências para leitura e visu
 ## Entrada de fotos e preservação das cores
 
 - O piloto recebe PNG e JPEG com ou sem transparência. A rota `POST /api/arte` permite conferir os contornos e o resultado da remoção opcional do fundo antes da exportação.
-- A preparação agrupa tons próximos por vizinhança antes de extrair os contornos. Cada grupo usa uma cor da imagem como referência e a quantidade final de cores resulta das regiões encontradas. A remoção opcional de fundo usa a cor da borda e funciona melhor com tecido uniforme e contrastante.
+- A preparação agrupa tons próximos por vizinhança. No teste atual, quando sobram mais de 12 cores, aproxima também os tons de regiões separadas e usa uma paleta global de até 12 cores antes de extrair os contornos. A remoção opcional de fundo usa a cor da borda e funciona melhor com tecido uniforme e contrastante.
 - A amostra PNG original preservou 60 × 30 mm, dois blocos e o vazado. A preparação também foi exercitada no navegador a 390 px.
 - A foto real da estampa passou pela preparação da arte. As sombras do tecido e as pétalas claras exigem uma separação melhor entre a estampa e o fundo. A validação no equipamento continua pendente.
-- Com o agrupamento por semelhança, um JPEG sintético com variação de luminosidade passou de 32 para 11 cores na arte preparada. A matriz PES relida mediu 60 × 28 mm e teve 3.134 pontos. O PNG de referência gerou o mesmo PES de 60 × 30 mm. A amostra com 300 cores preservou a paleta tanto na arte preparada quanto no VP3 relido. A qualidade do agrupamento na foto da estampa ainda precisa ser conferida.
+- Na versão anterior ao teto global, o agrupamento por semelhança reduziu um JPEG sintético de 32 para 11 cores na arte preparada. A matriz PES relida mediu 60 × 28 mm e teve 3.134 pontos. O PNG de referência gerou o mesmo PES de 60 × 30 mm. A qualidade do agrupamento na foto da estampa ainda precisa ser conferida.

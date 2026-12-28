@@ -3,12 +3,14 @@ from dataclasses import dataclass
 
 import cv2
 import numpy as np
+from PIL import Image
 
 from .normalizacao import ImageError, decode_image, remove_edge_background
 
 
 # OpenCV encodes Lab lightness on 0–255 and offsets the two chromatic channels.
 LAB_COLOR_TOLERANCE = (14, 7, 7)
+MAX_ARTWORK_COLORS = 12
 ORTHOGONAL_NEIGHBORS = (
     (np.s_[:, :-1], np.s_[:, 1:]),
     (np.s_[:-1, :], np.s_[1:, :]),
@@ -83,6 +85,32 @@ def group_similar_colors(rgb: np.ndarray, foreground: np.ndarray) -> np.ndarray:
     return grouped
 
 
+def limit_artwork_palette(rgb: np.ndarray, foreground: np.ndarray) -> np.ndarray:
+    pixels = rgb[foreground]
+    packed = (pixels[:, 0].astype(np.uint32) << 16) | (pixels[:, 1].astype(np.uint32) << 8) | pixels[:, 2]
+    if np.unique(packed).size <= MAX_ARTWORK_COLORS:
+        return rgb
+
+    # Quantize only the foreground, in Lab so the palette groups perceptually similar colors.
+    lab = cv2.cvtColor(pixels[np.newaxis], cv2.COLOR_RGB2LAB)
+    quantized = Image.fromarray(lab).quantize(colors=MAX_ARTWORK_COLORS, dither=Image.Dither.NONE)
+    labels = np.asarray(quantized).ravel()
+    centers = np.asarray(quantized.convert('RGB'), dtype=np.int16)[0]
+    difference = lab[0].astype(np.int16) - centers
+    distances = np.sum(np.square(difference, dtype=np.int32), axis=1)
+
+    # Use a color already present in each group rather than synthesizing a new RGB tone.
+    palette = np.zeros((MAX_ARTWORK_COLORS, 3), dtype=np.uint8)
+    for label in np.unique(labels):
+        members = np.flatnonzero(labels == label)
+        palette[label] = pixels[members[np.argmin(distances[members])]]
+
+    # Remap before contour extraction so touching regions assigned the same color can merge.
+    reduced = rgb.copy()
+    reduced[foreground] = palette[labels]
+    return reduced
+
+
 def color_masks(rgb: np.ndarray, foreground: np.ndarray) -> Iterator[tuple[int, int, int, np.ndarray]]:
     color_map = ((rgb[:, :, 0].astype(np.int32) << 16)
                  | (rgb[:, :, 1].astype(np.int32) << 8) | rgb[:, :, 2])
@@ -136,7 +164,8 @@ def read_artwork(content: bytes, *, ignore_background: bool = False) -> Artwork:
     preview = np.zeros(image.shape, dtype=np.uint8)
     bounds: list[tuple[int, int, int, int]] = []
     grouped = group_similar_colors(rgb, foreground)
-    for color, x, y, mask in color_masks(grouped, foreground):
+    reduced = limit_artwork_palette(grouped, foreground)
+    for color, x, y, mask in color_masks(reduced, foreground):
         contours, hierarchy = cv2.findContours(mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE, offset=(x, y))
         if hierarchy is None:
             continue

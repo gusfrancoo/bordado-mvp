@@ -46,7 +46,7 @@ class ArtworkTests(unittest.TestCase):
             self.assertLess(preview.getpixel((0, 20))[0], 60)
             self.assertGreater(preview.getpixel((160, 20))[0], 180)
 
-    def test_preserves_a_palette_with_more_than_256_colors(self) -> None:
+    def test_limits_a_large_palette_across_disconnected_regions(self) -> None:
         colors = [(index % 256, 80, index // 256) for index in range(300)]
         pixels = np.zeros((220, 290, 4), dtype=np.uint8)
         for index, color in enumerate(colors):
@@ -56,7 +56,15 @@ class ArtworkTests(unittest.TestCase):
 
         artwork = read_artwork(make_png(pixels))
 
-        self.assertCountEqual(artwork.colors, ['#{:02x}{:02x}{:02x}'.format(*color) for color in colors])
+        self.assertEqual(len(artwork.colors), 12)
+        self.assertEqual(len(artwork.regions), 300)
+        self.assertTrue(set(artwork.colors) <= {'#{:02x}{:02x}{:02x}'.format(*color) for color in colors})
+        self.assertEqual(artwork, read_artwork(make_png(pixels)))
+        with Image.open(BytesIO(artwork.preview_png)) as preview:
+            self.assertEqual(preview.getpixel((12, 5))[3], 0)
+            preview_colors = {'#{:02x}{:02x}{:02x}'.format(red, green, blue)
+                              for _, (red, green, blue, alpha) in preview.getcolors(13) if alpha}
+            self.assertEqual(preview_colors, set(artwork.colors))
 
     def test_resizing_an_opaque_png_does_not_create_intermediate_colors(self) -> None:
         pixels = np.full((120, 1600, 3), (255, 0, 0), dtype=np.uint8)
