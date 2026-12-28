@@ -9,8 +9,20 @@ from zipfile import BadZipFile, ZipFile
 
 MATRIX_FORMATS = ('pes', 'pec', 'dst', 'exp', 'jef', 'sew', 'vp3', 'xxx', 'u01', 'tbf', 'gcode')
 DEFAULT_MATRIX_FORMAT = MATRIX_FORMATS[0]
-ENGINE_TIMEOUT_SECONDS = 90
 logger = logging.getLogger(__name__)
+
+
+def _read_engine_timeout_seconds() -> int:
+    try:
+        seconds = int(os.environ.get('INKSTITCH_TIMEOUT_SECONDS', '300'))
+    except ValueError as exc:
+        raise ValueError('INKSTITCH_TIMEOUT_SECONDS deve ser um número inteiro positivo.') from exc
+    if seconds < 1:
+        raise ValueError('INKSTITCH_TIMEOUT_SECONDS deve ser um número inteiro positivo.')
+    return seconds
+
+
+ENGINE_TIMEOUT_SECONDS = _read_engine_timeout_seconds()
 
 
 class EngineError(RuntimeError):
@@ -41,6 +53,8 @@ def export_matrices(svg: bytes, matrix_formats: tuple[str, ...]) -> dict[str, by
         except subprocess.CalledProcessError as exc:
             stderr = exc.stderr.decode('utf-8', errors='replace').strip()
             logger.warning('Ink/Stitch saiu com código %d. %s', exc.returncode, stderr[-1500:])
+            if '#too-many-color-changes' in stderr:
+                raise EngineError('A matriz tem trocas de cor demais para o formato selecionado. Simplifique a arte e tente novamente.') from exc
             raise EngineError('O Ink/Stitch falhou ao gerar a matriz.') from exc
         except OSError as exc:
             raise EngineError('O Ink/Stitch falhou ao gerar a matriz.') from exc

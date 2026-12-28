@@ -14,6 +14,13 @@ Abra [http://127.0.0.1:8765](http://127.0.0.1:8765). Clique em **Usar imagem de 
 
 O servidor escreve o andamento das requisições no terminal e em `.local/servidor.log`. Para acompanhar a instância que já está rodando em outro terminal, use `Get-Content .\.local\servidor.log -Tail 30 -Wait` na pasta do projeto.
 
+O Ink/Stitch tem 300 segundos para gerar a matriz. Para usar outro prazo, defina a variável antes de iniciar o backend e recarregue a tela depois do reinício. O navegador usa o prazo enviado pelo backend e dá mais 30 segundos para as demais etapas da requisição.
+
+~~~powershell
+$env:INKSTITCH_TIMEOUT_SECONDS = '600'
+.\iniciar.ps1
+~~~
+
 O Ink/Stitch 3.3.0 instalado exporta `.pes` (padrão), `.pec`, `.dst`, `.exp`, `.jef`, `.sew`, `.vp3`, `.xxx`, `.u01`, `.tbf` e `.gcode`. Escolha a extensão que o modelo da máquina aceita. A prévia usa os pontos do formato selecionado. Quando a tela mostra **Cores de referência**, use a sequência exibida para preparar as linhas.
 
 ## Preparar outro ambiente

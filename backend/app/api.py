@@ -4,13 +4,13 @@ from pathlib import Path
 from time import monotonic
 from typing import Annotated
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .conversao.converter import FillDensity, convert_image
 from .conversao.imagem import read_artwork
-from .conversao.inkstitch import DEFAULT_MATRIX_FORMAT, MATRIX_FORMATS, EngineError
+from .conversao.inkstitch import DEFAULT_MATRIX_FORMAT, ENGINE_TIMEOUT_SECONDS, MATRIX_FORMATS, EngineError
 from .conversao.normalizacao import ImageError, MAX_FILE_BYTES
 
 
@@ -44,7 +44,8 @@ def health() -> dict[str, str]:
 
 
 @app.get('/api/formatos')
-def list_formats() -> tuple[str, ...]:
+def list_formats(response: Response) -> tuple[str, ...]:
+    response.headers['X-InkStitch-Timeout-Seconds'] = str(ENGINE_TIMEOUT_SECONDS)
     return MATRIX_FORMATS
 
 

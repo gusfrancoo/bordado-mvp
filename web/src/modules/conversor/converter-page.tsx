@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ConverterPreview, type PreviewView } from './partials/converter-preview'
 import { ConverterSteps, type ConverterStep } from './partials/converter-steps'
 import { MatrixSettings, type MatrixSettingsValues } from './partials/matrix-settings'
-import { downloadMatrix, generateMatrix, loadExample, loadMatrixFormats, prepareArtwork } from './services/matrix'
+import { downloadMatrix, generateMatrix, loadExample, loadMatrixConfiguration, prepareArtwork } from './services/matrix'
 import type { MatrixResult, MatrixSize } from './services/matrix'
 
 const stepHeadings: Record<ConverterStep, string> = {
@@ -34,9 +34,9 @@ export function ConverterPage() {
   const previousStep = useRef(step)
 
   const queryClient = useQueryClient()
-  const formatsQuery = useQuery({
+  const configurationQuery = useQuery({
     queryKey: ['converter', 'matrix-configuration'],
-    queryFn: ({ signal }) => loadMatrixFormats(signal),
+    queryFn: ({ signal }) => loadMatrixConfiguration(signal),
   })
   const exampleQuery = useQuery({
     queryKey: exampleQueryKey,
@@ -125,7 +125,7 @@ export function ConverterPage() {
     const size: MatrixSize = sizeMode === 'circle'
       ? { diameterMm: Number(diameterCm) * 10 }
       : { widthMm: Number(widthCm) * 10, heightMm: sizeMode === 'rectangle' ? Number(heightCm) * 10 : undefined }
-    matrixMutation.mutate({ image, ignoreBackground, size, format, fillDensity })
+    matrixMutation.mutate({ image, ignoreBackground, size, format, fillDensity, timeoutMs: configurationQuery.data?.timeoutMs })
   }
 
   return (
@@ -198,8 +198,8 @@ export function ConverterPage() {
               </div>
             )}
             {step === 'matrix' && (
-              <MatrixSettings values={matrixSettings} onChange={updateMatrixSettings} formats={formatsQuery.data ?? null}
-                formatsError={formatsQuery.isError} busy={busy} />
+              <MatrixSettings values={matrixSettings} onChange={updateMatrixSettings} formats={configurationQuery.data?.formats ?? null}
+                formatsError={configurationQuery.isError} busy={busy} />
             )}
           </div>
         </form>

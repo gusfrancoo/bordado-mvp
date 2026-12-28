@@ -23,9 +23,13 @@ export type MatrixSize =
 
 type MatrixOptions = { size: MatrixSize, format: string, fillDensity: FillDensity }
 type ArtworkRequest = { image: File, ignoreBackground: boolean }
-type MatrixRequest = ArtworkRequest & MatrixOptions
+type MatrixRequest = ArtworkRequest & MatrixOptions & { timeoutMs?: number }
 
-const REQUEST_TIMEOUT_MS = 120_000
+export type MatrixConfiguration = { formats: string[], timeoutMs: number }
+
+const ARTWORK_TIMEOUT_MS = 120_000
+const DEFAULT_MATRIX_TIMEOUT_MS = 330_000
+const MATRIX_RESPONSE_MARGIN_MS = 30_000
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -57,7 +61,7 @@ function isMatrixResult(value: unknown): value is MatrixResult {
 }
 
 async function postImage(route: string, image: File, ignoreBackground: boolean,
-  matrix?: MatrixOptions): Promise<unknown> {
+  matrix?: MatrixOptions, timeoutMs = ARTWORK_TIMEOUT_MS): Promise<unknown> {
   const body = new FormData()
   body.set('image', image)
   body.set('ignore_background', String(ignoreBackground))
@@ -70,13 +74,14 @@ async function postImage(route: string, image: File, ignoreBackground: boolean,
     body.set('fill_density', matrix.fillDensity)
   }
 
-  const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  const signal = AbortSignal.timeout(timeoutMs)
+  const timeoutMessage = `O conversor demorou mais de ${timeoutMs / 1000} segundos para responder.`
   const response = await fetch(route, { method: 'POST', body, signal }).catch(() => {
-    if (signal.aborted) throw new Error('O conversor demorou mais de 2 minutos para responder.')
+    if (signal.aborted) throw new Error(timeoutMessage)
     throw new Error('Não foi possível conectar ao conversor local.')
   })
   const payload: unknown = await response.json().catch(() => null)
-  if (signal.aborted) throw new Error('O conversor demorou mais de 2 minutos para responder.')
+  if (signal.aborted) throw new Error(timeoutMessage)
   if (!response.ok) {
     const detail = isRecord(payload) && typeof payload.detail === 'string' ? payload.detail : null
     throw new Error(detail ?? 'Não foi possível processar a imagem. Confira as opções e tente novamente.')
@@ -90,18 +95,23 @@ export async function prepareArtwork({ image, ignoreBackground }: ArtworkRequest
   return payload
 }
 
-export async function loadMatrixFormats(signal: AbortSignal): Promise<string[]> {
-  const response = await fetch('/api/formatos', { signal })
+export async function loadMatrixConfiguration(signal: AbortSignal): Promise<MatrixConfiguration> {
+  const response = await fetch('/api/formatos', { signal, cache: 'no-store' })
   const payload: unknown = await response.json().catch(() => null)
   if (!response.ok || !Array.isArray(payload) || !payload.includes('pes')
     || !payload.every((value: unknown): value is string => typeof value === 'string' && /^[a-z0-9]+$/.test(value))) {
     throw new Error('Não foi possível carregar os formatos de matriz.')
   }
-  return payload
+  const engineTimeoutSeconds = Number(response.headers.get('X-InkStitch-Timeout-Seconds'))
+  const waitMs = engineTimeoutSeconds * 1000 + MATRIX_RESPONSE_MARGIN_MS
+  const timeoutMs = Number.isSafeInteger(engineTimeoutSeconds) && engineTimeoutSeconds > 0 && Number.isSafeInteger(waitMs)
+    ? waitMs : DEFAULT_MATRIX_TIMEOUT_MS
+  return { formats: payload, timeoutMs }
 }
 
-export async function generateMatrix({ image, ignoreBackground, ...options }: MatrixRequest): Promise<MatrixResult> {
-  const payload = await postImage('/api/matrizes', image, ignoreBackground, options)
+export async function generateMatrix({ image, ignoreBackground, timeoutMs = DEFAULT_MATRIX_TIMEOUT_MS,
+  ...options }: MatrixRequest): Promise<MatrixResult> {
+  const payload = await postImage('/api/matrizes', image, ignoreBackground, options, timeoutMs)
   if (!isMatrixResult(payload) || payload.matrix_format !== options.format || payload.fill_density !== options.fillDensity) {
     throw new Error('A API retornou uma matriz inválida.')
   }
