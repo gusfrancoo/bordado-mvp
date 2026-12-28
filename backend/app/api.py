@@ -6,33 +6,15 @@ from typing import Annotated
 
 from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
 
 from .conversao.converter import FillDensity, convert_image
 from .conversao.imagem import read_artwork
 from .conversao.inkstitch import DEFAULT_MATRIX_FORMAT, ENGINE_TIMEOUT_SECONDS, MATRIX_FORMATS, EngineError
 from .conversao.normalizacao import ImageError, MAX_FILE_BYTES
+from .schemas import ArtworkResponse, MatrixResponse
 
 
 logger = logging.getLogger(__name__)
-
-
-class ArtworkResponse(BaseModel):
-    artwork_png_base64: str
-    artwork_colors: tuple[str, ...]
-
-
-class MatrixResponse(ArtworkResponse):
-    matrix_base64: str
-    matrix_format: str
-    fill_density: FillDensity
-    pes_base64: str | None = None
-    preview_png_base64: str
-    width_mm: float
-    height_mm: float
-    needle_points: int
-    thread_colors: tuple[str, ...]
-    colors_from_file: bool
 
 
 app = FastAPI(title='Conversor de bordado')
