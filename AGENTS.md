@@ -14,7 +14,7 @@
 - Declare os contratos de entrada e saída e padronize mensagens de erro. Atualize frontend e backend juntos ao mudar um contrato. Use tipos explícitos, nomes legíveis e comentários que expliquem decisões relevantes.
 - No frontend, mantenha a composição das páginas pequena em `web/src/app` e a funcionalidade em `web/src/modules`. Use `partials` para componentes visuais exclusivos de um módulo. Promova componentes a compartilhados quando houver reutilização real.
 - Use TypeScript em modo `strict`, `unknown` refinado nas fronteiras, alias `@/`, arquivos e pastas em kebab-case, componentes e tipos em PascalCase e variáveis e funções em camelCase. Em Python, use nomes em snake_case e tipagem nas fronteiras.
-- Centralize HTTP no serviço da funcionalidade e use `/api/*` no navegador. Mantenha estado local no componente ou no hook e diferencie carregamento, erro e sucesso. Use Tailwind para layout e estados se estiver adotado. Reserve os estilos globais para tema e estilos base.
+- Centralize HTTP no serviço da funcionalidade e use `/api/*` no navegador. Use TanStack Query para as consultas e mutações. Mantenha no componente ou no hook o estado da interface e diferencie carregamento, erro e sucesso. Use Tailwind para layout e estados se estiver adotado. Reserve os estilos globais para tema e estilos base.
 - Mantenha o foco visível e a hierarquia de títulos. Valide teclado e responsividade no navegador. Adote dependências e abstrações quando resolverem uma necessidade concreta do escopo.
 
 ## Arquivos, Git e validação

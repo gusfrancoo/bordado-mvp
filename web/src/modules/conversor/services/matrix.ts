@@ -14,6 +14,9 @@ export type MatrixResult = ArtworkResult & {
   colors_from_file: boolean
 }
 
+type ArtworkRequest = { image: File, ignoreBackground: boolean }
+type MatrixRequest = ArtworkRequest & { widthMm: number, format: string }
+
 const REQUEST_TIMEOUT_MS = 120_000
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -68,7 +71,7 @@ async function postImage(route: string, image: File, ignoreBackground: boolean,
   return payload
 }
 
-export async function prepareArtwork(image: File, ignoreBackground: boolean): Promise<ArtworkResult> {
+export async function prepareArtwork({ image, ignoreBackground }: ArtworkRequest): Promise<ArtworkResult> {
   const payload = await postImage('/api/arte', image, ignoreBackground)
   if (!isArtworkResult(payload)) throw new Error('A API retornou uma prévia inválida.')
   return payload
@@ -84,8 +87,7 @@ export async function loadMatrixFormats(signal: AbortSignal): Promise<string[]> 
   return payload
 }
 
-export async function generateMatrix(image: File, widthMm: number, ignoreBackground: boolean,
-  format: string): Promise<MatrixResult> {
+export async function generateMatrix({ image, ignoreBackground, widthMm, format }: MatrixRequest): Promise<MatrixResult> {
   const payload = await postImage('/api/matrizes', image, ignoreBackground, { widthMm, format })
   if (!isMatrixResult(payload) || payload.matrix_format !== format) {
     throw new Error('A API retornou uma matriz inválida.')
@@ -93,8 +95,8 @@ export async function generateMatrix(image: File, widthMm: number, ignoreBackgro
   return payload
 }
 
-export async function loadExample(): Promise<File> {
-  const response = await fetch('/amostra.png')
+export async function loadExample(signal: AbortSignal): Promise<File> {
+  const response = await fetch('/amostra.png', { signal })
   if (!response.ok) throw new Error('Não foi possível carregar a imagem de teste.')
   return new File([await response.blob()], 'amostra.png', { type: 'image/png' })
 }

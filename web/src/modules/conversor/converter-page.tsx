@@ -1,9 +1,10 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 import { ConverterPreview, type PreviewView } from './partials/converter-preview'
 import { ConverterSteps, type ConverterStep } from './partials/converter-steps'
 import { downloadMatrix, generateMatrix, loadExample, loadMatrixFormats, prepareArtwork } from './services/matrix'
-import type { ArtworkResult, MatrixResult } from './services/matrix'
+import type { MatrixResult } from './services/matrix'
 
 const stepHeadings: Record<ConverterStep, string> = {
   image: 'Escolher imagem',
@@ -16,6 +17,7 @@ const primaryAction = `${action} border-transparent bg-accent text-white hover:b
   disabled:bg-[#e5ece7] disabled:text-[#4f655a] aria-disabled:bg-[#e5ece7] aria-disabled:text-[#4f655a]`
 const secondaryAction = `${action} border-[#cbdcd2] bg-[#ecf3ee] text-[#164533] hover:bg-[#deeae2]
   disabled:bg-[#f0f3ef] disabled:text-[#52685d] aria-disabled:bg-[#f0f3ef] aria-disabled:text-[#52685d]`
+const exampleQueryKey = ['converter', 'example'] as const
 
 export function ConverterPage() {
   const [step, setStep] = useState<ConverterStep>('image')
@@ -29,20 +31,31 @@ export function ConverterPage() {
   const stepHeading = useRef<HTMLHeadingElement>(null)
   const previousStep = useRef(step)
 
-  const [formats, setFormats] = useState<string[] | null>(null)
-  const [formatsError, setFormatsError] = useState(false)
-  const [artwork, setArtwork] = useState<ArtworkResult | null>(null)
-  const [pending, setPending] = useState<'sample' | 'artwork' | 'matrix' | null>(null)
-  const [error, setError] = useState('')
-  const busy = pending !== null
+  const queryClient = useQueryClient()
+  const formatsQuery = useQuery({
+    queryKey: ['converter', 'matrix-configuration'],
+    queryFn: ({ signal }) => loadMatrixFormats(signal),
+  })
+  const exampleQuery = useQuery({
+    queryKey: exampleQueryKey,
+    queryFn: ({ signal }) => loadExample(signal),
+    enabled: false,
+  })
+  const artworkMutation = useMutation({
+    mutationFn: prepareArtwork,
+    onSuccess: () => setCurrentView('artwork'),
+  })
+  const matrixMutation = useMutation({
+    mutationFn: generateMatrix,
+    onSuccess: (generated) => {
+      setResult(generated)
+      setCurrentView('stitches')
+    },
+  })
 
-  useEffect(() => {
-    const controller = new AbortController()
-    void loadMatrixFormats(controller.signal).then(setFormats).catch(() => {
-      if (!controller.signal.aborted) setFormatsError(true)
-    })
-    return () => controller.abort()
-  }, [])
+  const artwork = result ?? artworkMutation.data ?? null
+  const busy = exampleQuery.isFetching || artworkMutation.isPending || matrixMutation.isPending
+  const stepError = step === 'image' ? exampleQuery.error : step === 'artwork' ? artworkMutation.error : matrixMutation.error
 
   useEffect(() => {
     if (!image) return
@@ -59,7 +72,9 @@ export function ConverterPage() {
 
   function goToStep(nextStep: ConverterStep) {
     setStep(nextStep)
-    setError('')
+    clearExampleError()
+    if (artworkMutation.isError) artworkMutation.reset()
+    if (matrixMutation.isError) matrixMutation.reset()
     if (nextStep === 'matrix' && result) {
       setCurrentView('stitches')
     } else {
@@ -67,17 +82,21 @@ export function ConverterPage() {
     }
   }
 
+  function clearExampleError() {
+    if (exampleQuery.isError) void queryClient.resetQueries({ queryKey: exampleQueryKey })
+  }
+
   function resetArtwork() {
-    setArtwork(null)
+    artworkMutation.reset()
+    matrixMutation.reset()
     setResult(null)
     setCurrentView('original')
-    setError('')
   }
 
   function resetMatrix() {
+    matrixMutation.reset()
     setResult(null)
     setCurrentView('artwork')
-    setError('')
   }
 
   function selectImage(file: File) {
@@ -88,46 +107,18 @@ export function ConverterPage() {
 
   async function useExample() {
     if (busy) return
-    setPending('sample')
-    setError('')
-    try {
-      selectImage(await loadExample())
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Não foi possível abrir a amostra.')
-    } finally {
-      setPending(null)
-    }
+    const sample = await exampleQuery.refetch()
+    if (sample.isSuccess) selectImage(sample.data)
   }
 
-  async function showArtwork() {
-    if (!image || busy) return
-    setPending('artwork')
-    setError('')
-    try {
-      setArtwork(await prepareArtwork(image, ignoreBackground))
-      setCurrentView('artwork')
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Não foi possível preparar a arte.')
-    } finally {
-      setPending(null)
-    }
+  function showArtwork() {
+    if (image && !busy) artworkMutation.mutate({ image, ignoreBackground })
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (step !== 'matrix' || !image || !artwork || busy) return
-    setPending('matrix')
-    setError('')
-    try {
-      const generated = await generateMatrix(image, Number(widthCm) * 10, ignoreBackground, format)
-      setArtwork(generated)
-      setResult(generated)
-      setCurrentView('stitches')
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'A geração da matriz falhou.')
-    } finally {
-      setPending(null)
-    }
+    matrixMutation.mutate({ image, ignoreBackground, widthMm: Number(widthCm) * 10, format })
   }
 
   return (
@@ -173,12 +164,15 @@ export function ConverterPage() {
                   disabled={busy}
                   onChange={(event) => {
                     const file = event.currentTarget.files?.[0]
-                    if (file) selectImage(file)
+                    if (file) {
+                      clearExampleError()
+                      selectImage(file)
+                    }
                     event.currentTarget.value = ''
                   }} />
                 <button type="button" className="justify-self-start px-px py-1 text-[.86rem] text-accent underline underline-offset-3"
                   onClick={useExample} aria-disabled={busy}>
-                  {pending === 'sample' ? 'Carregando amostra…' : 'Usar imagem de teste'}
+                  {exampleQuery.isFetching ? 'Carregando amostra…' : 'Usar imagem de teste'}
                 </button>
               </div>
             )}
@@ -215,17 +209,17 @@ export function ConverterPage() {
                 <div className="grid min-w-0 gap-2">
                   <label htmlFor="matrix-format" className="text-[.91rem] font-[650]">Formato da matriz</label>
                   <select id="matrix-format" className="min-w-0 rounded-lg border border-[#aabcb0] bg-white px-[11px] py-2.5"
-                    value={format} disabled={busy || !formats} aria-describedby="matrix-format-hint"
+                    value={format} disabled={busy || !formatsQuery.data} aria-describedby="matrix-format-hint"
                     onChange={(event) => {
                       setFormat(event.target.value)
                       resetMatrix()
                     }}>
-                    {(formats ?? ['pes']).map((extension) => (
+                    {(formatsQuery.data ?? ['pes']).map((extension) => (
                       <option key={extension} value={extension}>.{extension.toUpperCase()}</option>
                     ))}
                   </select>
                   <p id="matrix-format-hint" className="text-[.82rem] leading-[1.4] text-muted">
-                    {formatsError
+                    {formatsQuery.isError
                       ? 'A lista de formatos está indisponível. Você ainda pode gerar em PES.'
                       : 'Escolha a extensão do arquivo que sua máquina aceita.'}
                   </p>
@@ -239,13 +233,13 @@ export function ConverterPage() {
           result={step === 'matrix' ? result : null} view={currentView} onViewChange={setCurrentView} busy={busy} />
       </div>
       <footer className="mt-3.5 grid gap-2.5">
-        {pending === 'matrix' && (
+        {matrixMutation.isPending && (
           <p className="text-[.82rem] leading-[1.4] text-muted" role="status">
             Aguardando o cálculo dos pontos. Fotos com muitas regiões podem demorar mais.
           </p>
         )}
-        {!busy && error && <p className="rounded-lg bg-[#fef2ef] px-3 py-2.5 text-[.88rem] leading-[1.4] wrap-anywhere text-[#873b2f]"
-          role="alert">{error}</p>}
+        {!busy && stepError && <p className="rounded-lg bg-[#fef2ef] px-3 py-2.5 text-[.88rem] leading-[1.4] wrap-anywhere text-[#873b2f]"
+          role="alert">{stepError.message}</p>}
         <div className="flex flex-wrap justify-end gap-2" aria-label="Navegação das etapas" role="group">
           {step !== 'image' && (
             <button type="button" className={`${secondaryAction} mr-auto`} disabled={busy}
@@ -260,14 +254,14 @@ export function ConverterPage() {
               onClick={() => goToStep('matrix')}>Usar esta arte</button>
           ) : (
             <button type="button" className={primaryAction} onClick={showArtwork} disabled={!image} aria-disabled={busy}>
-              {pending === 'artwork' ? 'Preparando…' : 'Ver arte preparada'}
+              {artworkMutation.isPending ? 'Preparando…' : 'Ver arte preparada'}
             </button>
           ))}
           {step === 'matrix' && (
             <>
               <button type="submit" form="converter-options" className={result ? secondaryAction : primaryAction}
                 disabled={!image || !artwork} aria-disabled={busy}>
-                {pending === 'matrix' ? 'Gerando…' : 'Gerar matriz'}
+                {matrixMutation.isPending ? 'Gerando…' : 'Gerar matriz'}
               </button>
               {image && result && (
                 <button type="button" className={primaryAction} disabled={busy}
