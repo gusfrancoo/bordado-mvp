@@ -21,7 +21,7 @@ $env:INKSTITCH_TIMEOUT_SECONDS = '600'
 .\iniciar.ps1
 ~~~
 
-O Ink/Stitch 3.3.0 instalado exporta `.pes` (padrão), `.pec`, `.dst`, `.exp`, `.jef`, `.sew`, `.vp3`, `.xxx`, `.u01`, `.tbf` e `.gcode`. Escolha a extensão que o modelo da máquina aceita. A prévia usa os pontos do formato selecionado. Quando a tela mostra **Cores de referência**, use a sequência exibida para preparar as linhas.
+O Ink/Stitch 3.3.0 instalado exporta `.pes` (padrão), `.pec`, `.dst`, `.exp`, `.jef`, `.sew`, `.vp3`, `.xxx`, `.u01`, `.tbf` e `.gcode`. O `.pes` usa a versão 6 para gravar os tons da arte preparada. Confira se o modelo da máquina aceita a extensão e a versão escolhidas. A prévia usa os pontos do formato selecionado. Quando a tela mostra **Cores de referência**, use a sequência exibida para preparar as linhas.
 
 ## Preparar outro ambiente
 

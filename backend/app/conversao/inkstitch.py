@@ -38,10 +38,15 @@ def export_matrices(svg: bytes, matrix_formats: tuple[str, ...]) -> dict[str, by
     with TemporaryDirectory(prefix='bordado-') as temporary:
         source = Path(temporary) / 'matriz.svg'
         source.write_bytes(svg)
-        format_options = [f'--format-{matrix_format}=True' for matrix_format in matrix_formats]
+        export_pes_v6 = matrix_formats == ('pes',)
+        if export_pes_v6:
+            # The ZIP extension uses PES v1, which maps colors to the fixed PEC palette.
+            format_options = ['--extension=output', '--format=pes', '--version=6']
+        else:
+            format_options = ['--extension=zip', *(f'--format-{matrix_format}=True' for matrix_format in matrix_formats)]
         try:
             result = subprocess.run(
-                [str(executable), '--extension=zip', *format_options, str(source)],
+                [str(executable), *format_options, str(source)],
                 cwd=temporary,
                 capture_output=True,
                 timeout=ENGINE_TIMEOUT_SECONDS,
@@ -58,6 +63,11 @@ def export_matrices(svg: bytes, matrix_formats: tuple[str, ...]) -> dict[str, by
             raise EngineError('O Ink/Stitch falhou ao gerar a matriz.') from exc
         except OSError as exc:
             raise EngineError('O Ink/Stitch falhou ao gerar a matriz.') from exc
+
+        if export_pes_v6:
+            if not result.stdout.startswith(b'#PES0060'):
+                raise EngineError('O Ink/Stitch não retornou uma matriz PES versão 6 válida.')
+            return {'pes': result.stdout}
 
         try:
             with ZipFile(BytesIO(result.stdout)) as archive:
